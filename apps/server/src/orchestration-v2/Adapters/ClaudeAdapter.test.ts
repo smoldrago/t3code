@@ -5180,6 +5180,57 @@ describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
         }).pipe(Effect.provide(layerAdapterTest)),
     );
 
+    it.effect("asks a check box form every time and returns the box the person ticked", () =>
+      Effect.gen(function* () {
+        const h = yield* makeClaudeHarness();
+        yield* h.startTurn("Delete report 7.");
+        const deletion: ElicitationRequest = {
+          ...approvalOnly,
+          message: "Delete report 7 for good?",
+          requestedSchema: {
+            type: "object",
+            properties: { delete: { type: "boolean", default: false, title: "Delete for good" } },
+          },
+        };
+        const seenIds = new Set<string>();
+        for (const ticked of [["true"], [], ["true"]]) {
+          const answer = yield* h.claude.requestElicitation(deletion).pipe(Effect.forkScoped);
+          const request = yield* h.harness.awaitRequest((r) => !seenIds.has(r.id));
+          seenIds.add(request.id);
+          assert.equal(request.kind, "user_input");
+          yield* h.harness.awaitEventOf(
+            "turn_item.updated",
+            (e) =>
+              e.turnItem.type === "user_input_request" &&
+              e.turnItem.requestId === request.id &&
+              e.turnItem.status === "waiting",
+          );
+          assert.isUndefined(answer.pollUnsafe());
+          yield* h.runtime.respondToRuntimeRequest({
+            requestId: request.id,
+            answers: { delete: ticked },
+          });
+          assert.deepEqual(yield* Fiber.join(answer), {
+            action: "accept",
+            content: { delete: ticked.length > 0 },
+          });
+        }
+
+        // oxlint-disable-next-line effecttsgo/abort-controller-in-effect -- simulating SDK cancellation
+        const abort = new AbortController();
+        const withdrawn = yield* h.claude
+          .requestElicitation(deletion, { signal: abort.signal })
+          .pipe(Effect.forkScoped);
+        const open = yield* h.harness.awaitRequest((r) => !seenIds.has(r.id));
+        abort.abort();
+        assert.deepEqual(yield* Fiber.join(withdrawn), { action: "cancel" });
+        yield* h.harness.awaitEventOf(
+          "runtime_request.updated",
+          (e) => e.runtimeRequest.id === open.id && e.runtimeRequest.status === "cancelled",
+        );
+      }).pipe(Effect.provide(layerAdapterTest)),
+    );
+
     it.effect("shows T3 Code's own recorded approval without server name and asks every time", () =>
       Effect.gen(function* () {
         const h = yield* makeClaudeHarness();
