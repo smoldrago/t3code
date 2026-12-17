@@ -4,6 +4,9 @@ import type {
   ProviderUserInputAnswers,
 } from "@t3tools/contracts";
 
+/** Marks a form's native request id. Only a person may submit one, so agents cannot tick a box. */
+export const CHECKBOX_FORM_REQUEST_PREFIX = "mcp-checkbox-form:";
+
 export interface ClaudeCheckboxForm {
   readonly questions: ReadonlyArray<OrchestrationV2UserInputQuestion>;
   readonly respond: (answers: ProviderUserInputAnswers) => ElicitationResult;

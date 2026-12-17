@@ -101,6 +101,7 @@ import { threadToolOverridesEqual } from "@t3tools/shared/agentTools";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { countProjectMonogramGraphemes } from "@t3tools/shared/projectMonogram";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
+import { CHECKBOX_FORM_REQUEST_PREFIX } from "./Adapters/claudeCheckboxForm.ts";
 import { modelSwitchSince } from "./modelSwitch.ts";
 import {
   contextBoundaryOrdinal,
@@ -13182,6 +13183,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           commandId: command.commandId,
           commandType: command.type,
           cause: `Runtime request ${command.requestId} is ${runtimeRequest.status}.`,
+        });
+      }
+      if (
+        command.createdBy === "agent" &&
+        runtimeRequest.nativeRequestRef?.nativeId?.startsWith(CHECKBOX_FORM_REQUEST_PREFIX)
+      ) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "Only the user can submit this form. Ask them to answer it in T3 Code.",
         });
       }
       if (runtimeRequest.responseCapability.type === "not_resumable") {

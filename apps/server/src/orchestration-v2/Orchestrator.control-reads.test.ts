@@ -371,6 +371,41 @@ it.effect(
           ],
         },
       });
+      const formId = RuntimeRequestId.make("form");
+      yield* projections.apply({
+        id: EventId.make("request:form"),
+        type: "runtime-request.updated",
+        threadId,
+        occurredAt: now,
+        payload: {
+          id: formId,
+          nodeId: NodeId.make("node:form"),
+          providerTurnId: null,
+          nativeRequestRef: {
+            driver: adapter.driver,
+            nativeId: "mcp-checkbox-form:1",
+            strength: "strong",
+          },
+          kind: "user_input",
+          status: "pending",
+          responseCapability: { type: "live", providerSessionId: sessionId },
+          createdAt: now,
+          resolvedAt: null,
+        },
+      });
+      for (const createdBy of ["agent", "user"] as const) {
+        const submitted = yield* orchestrator
+          .dispatch({
+            type: "runtime-request.respond",
+            commandId: CommandId.make(`submit-form:${createdBy}`),
+            threadId,
+            requestId: formId,
+            answers: { delete: ["true"] },
+            createdBy,
+          })
+          .pipe(Effect.result);
+        assert.equal(Result.isFailure(submitted), createdBy === "agent", "only a person submits");
+      }
       const commandId = CommandId.make("respond:approval-feedback");
       const feedback = "Run it in a safer manner.";
       for (const [index, invalid] of [
