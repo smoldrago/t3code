@@ -2579,6 +2579,17 @@ export function claudeQueryEnvironment(
   };
 }
 
+/**
+ * Closing an idle CLI also ends its MCP servers. `T3CODE_CLAUDE_IDLE_MINUTES` (1 to 1440) keeps it
+ * open longer for a server that has to go on working between turns.
+ */
+export function claudeIdleTimeout(environment: NodeJS.ProcessEnv): {
+  readonly idleTimeoutMs?: number;
+} {
+  const minutes = Number(environment.T3CODE_CLAUDE_IDLE_MINUTES?.trim() || Number.NaN);
+  return minutes >= 1 && minutes <= 1440 ? { idleTimeoutMs: minutes * 60_000 } : {};
+}
+
 // Claude Code's auto tool search sends every MCP schema in full while they fit under a share of the
 // context window, which T3's tools do on 1M models. auto:0 already means on and auto:100 off.
 function claudeToolSearchOverride(value: string | undefined): "true" | undefined {
@@ -17297,6 +17308,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           },
           getModelContextWindow: (selection) => claudeContextWindow(selection) ?? undefined,
           events: Stream.fromEffectRepeat(Queue.take(events)),
+          ...claudeIdleTimeout(adapterOptions.environment),
           backgroundTasksEndWithProcess: true,
           hasPendingBackgroundWork: Effect.gen(function* () {
             // A wakeup can be up to an hour out, past the idle timeout, and dies with the process.

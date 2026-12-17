@@ -5051,6 +5051,24 @@ describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
       }).pipe(Effect.provide(layerAdapterTest)),
   );
 
+  it.effect("keeps an idle session open for T3CODE_CLAUDE_IDLE_MINUTES", () =>
+    Effect.gen(function* () {
+      for (const [minutes, expected] of [
+        ["720", 43_200_000],
+        ["0", undefined],
+        ["1441", undefined],
+        ["all day", undefined],
+        ["", undefined],
+        [undefined, undefined],
+      ] as const) {
+        const h = yield* makeClaudeHarness({
+          environment: minutes === undefined ? {} : { T3CODE_CLAUDE_IDLE_MINUTES: minutes },
+        });
+        assert.equal(h.runtime.idleTimeoutMs, expected);
+      }
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   describe("MCP elicitations", () => {
     const approvalOnly: ElicitationRequest = {
       serverName: "deploys",
