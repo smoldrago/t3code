@@ -7076,6 +7076,44 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
     );
 
+    it.effect("asks a check box form every time and returns the box the person ticked", () =>
+      Effect.gen(function* () {
+        const { harness, elicit, awaitCard } = yield* startElicitationTurn();
+        const deletion: ElicitationRequest = {
+          ...approvalOnly,
+          message: "Delete report 7 for good?",
+          requestedSchema: {
+            type: "object",
+            properties: { delete: { type: "boolean", default: false, title: "Delete for good" } },
+          },
+        };
+        for (const [index, ticked] of [["true"], [], ["true"]].entries()) {
+          const answer = yield* elicit(deletion);
+          const request = yield* awaitCard(index + 1);
+          assert.equal(request.kind, "user_input");
+          const card = harness.events.findLast((event) => event.type === "turn_item.updated");
+          assert.deepInclude(card?.turnItem, { type: "user_input_request", status: "waiting" });
+          assert.isUndefined(answer.pollUnsafe());
+          yield* harness.runtime.respondToRuntimeRequest({
+            requestId: request.id,
+            answers: { delete: ticked },
+          });
+          assert.deepEqual(yield* Fiber.join(answer), {
+            action: "accept",
+            content: { delete: ticked.length > 0 },
+          });
+        }
+
+        const controller = yield* Effect.sync(() => new AbortController());
+        const withdrawn = yield* elicit(deletion, controller.signal);
+        const open = yield* awaitCard(4);
+        yield* Effect.sync(() => controller.abort());
+        assert.deepEqual(yield* Fiber.join(withdrawn), { action: "cancel" });
+        const closed = yield* Queue.take(harness.runtimeRequestReceipts);
+        assert.deepInclude(closed.runtimeRequest, { id: open.id, status: "cancelled" });
+      }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+    );
+
     it.effect("withdraws an open card when the SDK cancels while the session continues", () =>
       Effect.gen(function* () {
         const { harness, elicit, awaitCard } = yield* startElicitationTurn();
