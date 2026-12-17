@@ -57,7 +57,7 @@ say "Sidebar tests"
 say "Build"
 rm -rf "$OUT"; mkdir -p "$OUT/dist" "$OUT/app"
 # No update repository is set, so the app cannot replace itself with the official build.
-env -u GITHUB_REPOSITORY -u T3CODE_DESKTOP_UPDATE_REPOSITORY \
+env -u GITHUB_REPOSITORY -u T3CODE_DESKTOP_UPDATE_REPOSITORY T3CODE_DESKTOP_VERSION="${TAG#v}" \
   node scripts/build-desktop-artifact.ts --platform mac --target zip --arch arm64 --output-dir "$OUT/dist"
 ditto -x -k "$(ls "$OUT"/dist/*.zip | head -1)" "$OUT/app"
 APP=$(ls -d "$OUT"/app/*.app | head -1)
@@ -71,4 +71,6 @@ if [ -n "$ID" ] && codesign --force --deep --timestamp=none --sign "$ID" "$APP";
 fi
 codesign --verify --deep --strict "$APP"
 [ ! -e "$APP/Contents/Resources/app-update.yml" ] || { echo "Unexpected update feed in the build."; exit 1; }
+V=$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")
+[ "$V" = "${TAG#v}" ] || { echo "The build reports $V, expected ${TAG#v}."; exit 1; }
 say "Built $APP ($TAG). Install it from Terminal with: $ROOT/custom/install.sh"
