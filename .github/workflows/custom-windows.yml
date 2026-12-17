@@ -48,6 +48,10 @@ jobs:
           export PATH="$PWD/node_modules/.bin:$PATH"
           cd apps/web && vp test run --project unit src/components/Sidebar.logic.test.ts src/components/Sidebar.drag.test.ts
       - name: Build
+        env:
+          # Skips the prepared startup cache, as the official Windows builds do: they are made on Linux,
+          # which cannot run the app. Its 75 files also break the packaging check's file limit.
+          T3CODE_DESKTOP_UNTRUSTED_BUNDLE: "true"
         run: |
           set -euo pipefail
           rustup target add x86_64-pc-windows-msvc
