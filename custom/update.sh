@@ -1,6 +1,8 @@
 #!/bin/bash
 # Rebase the custom patches onto an official T3 Code release and build the Mac app.
 # Usage: custom/update.sh [tag]   (default: latest stable release)
+# After a successful build it pushes to your fork. When the history was rebased, the version before
+# it stays on GitHub as custom-<old release>.
 # Does not touch the installed app. Run custom/install.sh afterwards.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -12,6 +14,15 @@ grep -qxF '/.custom-*' .git/info/exclude 2>/dev/null || echo '/.custom-*' >> .gi
 
 [ -z "$(git status --porcelain)" ] || { echo "Uncommitted changes in $ROOT. Commit or stash them first."; exit 1; }
 git switch -q $BRANCH
+# The push below replaces the branch on GitHub, so stop if it holds work this Mac does not have.
+git fetch -q origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+REMOTE=$(git rev-parse "origin/$BRANCH")
+if ! git merge-base --is-ancestor "$REMOTE" HEAD \
+  && [ "$REMOTE" != "$(git rev-parse -q --verify refs/custom/pushed || true)" ]; then
+  echo "Your fork on GitHub has commits that are not on this Mac. Run 'git pull --rebase' in $ROOT first."; exit 1
+fi
+# An update that fails after the rebase leaves this Mac ahead on a new base; this marks that as safe.
+git update-ref refs/custom/pushed "$REMOTE"
 TAG=${1:-$(curl -fsSL https://api.github.com/repos/pingdotgg/t3code/releases/latest | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -1)}
 BASE=$(cat custom/BASE_TAG)
 [ -n "$TAG" ] || { echo "Could not read the latest release."; exit 1; }
@@ -73,4 +84,18 @@ codesign --verify --deep --strict "$APP"
 [ ! -e "$APP/Contents/Resources/app-update.yml" ] || { echo "Unexpected update feed in the build."; exit 1; }
 V=$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")
 [ "$V" = "${TAG#v}" ] || { echo "The build reports $V, expected ${TAG#v}."; exit 1; }
+say "Push to your fork"
+PUSHED=1
+if ! git merge-base --is-ancestor "$REMOTE" HEAD; then
+  OLD=custom-$(git show "$REMOTE:custom/BASE_TAG")
+  echo "Keeping the previous version on GitHub as $OLD"
+  # A separate push, first: the branch is only replaced once the previous version is saved.
+  git push --force origin "$REMOTE:refs/heads/$OLD" || PUSHED=0
+fi
+if [ "$PUSHED" = 1 ] && git push "--force-with-lease=refs/heads/$BRANCH:$REMOTE" origin "HEAD:refs/heads/$BRANCH"; then
+  git update-ref refs/custom/pushed HEAD
+else
+  PUSHED=0
+fi
 say "Built $APP ($TAG). Install it from Terminal with: $ROOT/custom/install.sh"
+[ "$PUSHED" = 1 ] || { echo; echo "WARNING: the app is built, but the push to GitHub failed. Your changes are only on this Mac. Run custom/update.sh again to retry."; exit 3; }
