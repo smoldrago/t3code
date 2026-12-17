@@ -1,0 +1,82 @@
+# Builds the Windows installer of this fork on every push to custom. The installer is a run artifact:
+# it is not signed and not published as a release.
+name: Custom Windows build
+on:
+  push:
+    branches: [custom]
+permissions:
+  contents: read
+concurrency:
+  group: custom-windows
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The same checkout as release-desktop.yml: the vendored .repos tree has orphaned gitlinks.
+      - name: Checkout
+        run: |
+          set -euo pipefail
+          git config --global core.longpaths true
+          git config --global core.autocrlf false
+          git init .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git checkout --detach FETCH_HEAD
+      - name: Versions
+        id: v
+        run: |
+          echo "node=$(jq -r .engines.node package.json)" >> "$GITHUB_OUTPUT"
+          echo "pnpm=$(jq -r .packageManager package.json)" >> "$GITHUB_OUTPUT"
+          echo "app=$(sed 's/^v//' custom/BASE_TAG | tr -d '\r\n')" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ steps.v.outputs.node }}
+      - name: Install
+        run: |
+          set -euo pipefail
+          npm install -g "${{ steps.v.outputs.pnpm }}"
+          cp .env.example .env # public T3 Connect settings, same as the official builds
+          pnpm install --frozen-lockfile --filter=@t3tools/desktop... --filter=t3... --filter=@t3tools/scripts... --filter=@t3tools/web...
+      - name: Sidebar tests
+        run: |
+          export PATH="$PWD/node_modules/.bin:$PATH"
+          cd apps/web && vp test run --project unit src/components/Sidebar.logic.test.ts src/components/Sidebar.drag.test.ts
+      - name: Build
+        run: |
+          set -euo pipefail
+          rustup target add x86_64-pc-windows-msvc
+          export PATH="$PWD/node_modules/.bin:$PATH"
+          # Without a repository the app gets no update feed, so it cannot replace itself.
+          env -u GITHUB_REPOSITORY node scripts/build-desktop-artifact.ts --platform win --target nsis \
+            --arch x64 --build-version "${{ steps.v.outputs.app }}" --output-dir out --verbose
+          ls -la out
+      - name: Install and launch
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = Get-ChildItem out -Filter *.exe | Select-Object -First 1
+          Start-Process $exe.FullName -ArgumentList "/S" -Wait
+          $app = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter "T3 Code*.exe" | Where-Object Name -NotLike "Uninstall*" | Select-Object -First 1
+          if (!$app) { throw "The installer did not install the app." }
+          if (Test-Path (Join-Path $app.DirectoryName "resources\app-update.yml")) { throw "Unexpected update feed in the build." }
+          $env:T3CODE_HOME = Join-Path $env:RUNNER_TEMP "t3home"
+          Start-Process $app.FullName
+          $state = Join-Path $env:T3CODE_HOME "userdata\server-runtime.json"
+          for ($i = 0; $i -lt 60 -and !(Test-Path $state); $i++) { Start-Sleep 2 }
+          if (!(Test-Path $state)) { throw "The app did not start its server." }
+          $s = Get-Content $state | ConvertFrom-Json
+          $r = Invoke-WebRequest "$($s.origin)/" -UseBasicParsing -TimeoutSec 20
+          "$($app.FullName): server $($s.serverVersion) on $($s.host), HTTP $($r.StatusCode)"
+          if ($s.serverVersion -ne "${{ steps.v.outputs.app }}" -or $s.host -ne "127.0.0.1") { throw "Unexpected version or address." }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: T3-Code-Windows-${{ steps.v.outputs.app }}
+          path: out/*.exe
+          if-no-files-found: error
+          retention-days: 30
