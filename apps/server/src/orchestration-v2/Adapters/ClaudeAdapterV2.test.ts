@@ -6834,6 +6834,24 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     ),
   );
 
+  it.effect("keeps an idle session open for T3CODE_CLAUDE_IDLE_MINUTES", () =>
+    Effect.gen(function* () {
+      for (const [minutes, expected] of [
+        ["720", 43_200_000],
+        ["0", undefined],
+        ["1441", undefined],
+        ["all day", undefined],
+        ["", undefined],
+        [undefined, undefined],
+      ] as const) {
+        const harness = yield* makeWakeHarnessWithOptions({
+          environment: minutes === undefined ? {} : { T3CODE_CLAUDE_IDLE_MINUTES: minutes },
+        });
+        assert.equal(harness.runtime.idleTimeoutMs, expected);
+      }
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
   describe("MCP elicitations", () => {
     const approvalOnly: ElicitationRequest = {
       serverName: "deploys",

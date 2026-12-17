@@ -47,6 +47,15 @@ jobs:
         run: |
           export PATH="$PWD/node_modules/.bin:$PATH"
           cd apps/web && vp test run --project unit src/components/Sidebar.logic.test.ts src/components/Sidebar.drag.test.ts
+      - name: Claude tests
+        run: |
+          export PATH="$PWD/node_modules/.bin:$PATH"
+          cd apps/server/src/orchestration-v2/Adapters
+          # A name filter that matches nothing still passes, so the tests must exist.
+          grep -q "asks a check box form every time" ClaudeAdapterV2.test.ts
+          grep -q "keeps an idle session open for" ClaudeAdapterV2.test.ts
+          cd "$GITHUB_WORKSPACE/apps/server" && vp test run src/orchestration-v2/Adapters/claudeCheckboxForm.test.ts \
+            src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts -t "claudeCheckboxForm|check box form|idle session open"
       - name: Build
         env:
           # Skips the prepared startup cache, as the official Windows builds do: they are made on Linux,
