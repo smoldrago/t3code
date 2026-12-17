@@ -54,8 +54,11 @@ jobs:
           # A name filter that matches nothing still passes, so the tests must exist.
           grep -q "asks a check box form every time" ClaudeAdapterV2.test.ts
           grep -q "keeps an idle session open for" ClaudeAdapterV2.test.ts
+          grep -q "only a person submits" ../Orchestrator.control-reads.test.ts
           cd "$GITHUB_WORKSPACE/apps/server" && vp test run src/orchestration-v2/Adapters/claudeCheckboxForm.test.ts \
-            src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts -t "claudeCheckboxForm|check box form|idle session open"
+            src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts \
+            src/orchestration-v2/Orchestrator.control-reads.test.ts \
+            -t "claudeCheckboxForm|check box form|idle session open|feedback"
       - name: Build
         env:
           # Skips the prepared startup cache, as the official Windows builds do: they are made on Linux,

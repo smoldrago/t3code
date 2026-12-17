@@ -52,7 +52,11 @@ import {
   type ClaudeModelLedger,
 } from "../../provider/ClaudeTurnTokenUsage.ts";
 import { toMcpElicitationResponse } from "../../provider/CodexMcpElicitation.ts";
-import { claudeCheckboxForm, type ClaudeCheckboxForm } from "./claudeCheckboxForm.ts";
+import {
+  CHECKBOX_FORM_REQUEST_PREFIX,
+  claudeCheckboxForm,
+  type ClaudeCheckboxForm,
+} from "./claudeCheckboxForm.ts";
 import {
   type CanUseTool,
   type ElicitationRequest,
@@ -14695,7 +14699,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           if (context.heldRootFrames.length > 0) {
             yield* releaseHeldRootFrames(context);
           }
-          const nativeRequestId = `mcp-elicitation:${callbackOptions.requestId}`;
+          const nativeRequestId = `${CHECKBOX_FORM_REQUEST_PREFIX}${callbackOptions.requestId}`;
           const artifacts = yield* buildApprovalRequestArtifacts({
             context,
             nativeItemId: nativeRequestId,
