@@ -1,5 +1,5 @@
-# Builds the Windows installer of this fork on every push to custom. The installer is a run artifact:
-# it is not signed and not published as a release.
+# Builds the Windows installer of this fork on every push to custom. Run artifacts of a public repository
+# are public, so the installer is uploaded encrypted to custom/windows-build.pem, for one day.
 name: Custom Windows build
 on:
   push:
@@ -78,9 +78,18 @@ jobs:
           $r = Invoke-WebRequest "$($s.origin)/" -UseBasicParsing -TimeoutSec 20
           "$($app.FullName): server $($s.serverVersion) on $($s.host), HTTP $($r.StatusCode)"
           if ($s.serverVersion -ne "${{ steps.v.outputs.app }}" -or $s.host -ne "127.0.0.1") { throw "Unexpected version or address." }
+      - name: Encrypt
+        run: |
+          set -euo pipefail
+          exe=$(ls out/*.exe | head -1)
+          mkdir sealed
+          (cd out && sha256sum "$(basename "$exe")") > sealed/installer.sha256
+          openssl cms -encrypt -binary -stream -aes256 -in "$exe" -outform DER \
+            -out "sealed/$(basename "$exe").cms" custom/windows-build.pem
       - uses: actions/upload-artifact@v4
         with:
-          name: T3-Code-Windows-${{ steps.v.outputs.app }}
-          path: out/*.exe
+          name: windows-installer
+          path: sealed/*
           if-no-files-found: error
-          retention-days: 30
+          compression-level: 0
+          retention-days: 1
