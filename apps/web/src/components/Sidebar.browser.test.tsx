@@ -1439,6 +1439,106 @@ describe("sidebar thread card layout", () => {
     expect(badge?.textContent).toBe("4");
     expect(withoutBadgeRow.querySelector('[role="img"][aria-label*="subagent"]')).toBeNull();
   });
+
+  it("lists Working first, then unsettled threads newest first, then Settled", async () => {
+    await using _viewport = await useDesktopViewport();
+    using stack = new DisposableStack();
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    for (const key of ["t3code:sidebar:working-expanded", "t3code:sidebar:settled-expanded"]) {
+      const previous = window.localStorage.getItem(key);
+      stack.defer(() =>
+        previous === null
+          ? window.localStorage.removeItem(key)
+          : window.localStorage.setItem(key, previous),
+      );
+    }
+    window.localStorage.removeItem("t3code:sidebar:working-expanded");
+    window.localStorage.setItem("t3code:sidebar:settled-expanded", "true");
+    const proj = project("t3code");
+    const thread = (
+      id: string,
+      completedAt: string | null,
+      extra: Partial<Parameters<typeof makeThreadFixture>[0]> = {},
+    ) =>
+      makeThreadFixture({
+        environmentId: proj.environmentId,
+        id: ThreadId.make(id),
+        projectId: proj.id,
+        title: id,
+        createdAt: "2026-06-01T00:00:00.000Z",
+        latestRun: {
+          runId: RunId.make(`run-${id}`),
+          status: completedAt === null ? "running" : "completed",
+          requestedAt: "2026-06-02T00:00:00.000Z",
+          startedAt: "2026-06-02T00:00:00.000Z",
+          completedAt,
+          assistantMessageId: null,
+        },
+        runtime: null,
+        ...extra,
+      });
+    vi.mocked(useServerConfigs).mockReturnValue(
+      new Map([[proj.environmentId, { environment: { capabilities: {} } }]]) as never,
+    );
+    stack.defer(() => {
+      vi.mocked(useServerConfigs).mockReset();
+      vi.mocked(useServerConfigs).mockReturnValue(new Map());
+    });
+    vi.mocked(useProjects).mockReturnValue([proj]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      thread("settled-thread", "2026-06-09T00:00:00.000Z", {
+        settledOverride: "settled",
+        settledAt: "2026-06-09T00:00:00.000Z",
+      }),
+      thread("older-thread", "2026-06-03T00:00:00.000Z"),
+      thread("newer-thread", "2026-06-05T00:00:00.000Z"),
+      thread("pinned-thread", "2026-06-04T00:00:00.000Z", { pinnedAt: "2026-06-04T00:00:00.000Z" }),
+      thread("working-thread", null, {
+        runtime: {
+          status: "running",
+          activeRunId: RunId.make("run-working-thread"),
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          providerName: "codex",
+          lastError: null,
+          updatedAt: "2026-06-02T00:00:00.000Z",
+        },
+      }),
+    ]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: { environmentId: proj.environmentId, projectId: proj.id },
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn().mockResolvedValue(null),
+      routeDraftId: null,
+      routeThreadRef: null,
+    });
+
+    await using screen = await render(
+      <SidebarProvider>
+        <div className="flex h-[640px] w-64 min-w-0 flex-col overflow-hidden">
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </div>
+      </SidebarProvider>,
+    );
+    await expect.element(screen.getByText("settled-thread", { exact: true })).toBeVisible();
+    const top = (text: string) =>
+      screen.getByText(text, { exact: true }).first().element().getBoundingClientRect().top;
+    const toggleTop = screen
+      .getByRole("button", { name: /^Working\s*1$/ })
+      .element()
+      .getBoundingClientRect().top;
+    const order = [
+      toggleTop,
+      ...["working-thread", "pinned-thread", "newer-thread", "older-thread", "settled-thread"].map(
+        top,
+      ),
+    ];
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+  });
 });
 
 describe("sidebar thread group collapse", () => {

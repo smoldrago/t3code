@@ -79,6 +79,8 @@ export function SidebarDragBoundary(props: {
   marker: "pinned-header" | "pinned-divider";
   label: string;
   visible: boolean;
+  /** A hairline between Working and the rows below it. It takes no height, so drags ignore it. */
+  separator?: boolean;
   isDropTarget: boolean;
 }) {
   return (
@@ -105,6 +107,8 @@ export function SidebarDragBoundary(props: {
             )}
           />
         </div>
+      ) : props.separator ? (
+        <span aria-hidden className="absolute inset-x-2 top-0 h-px bg-sidebar-foreground/25" />
       ) : null}
     </SortableSidebarMarker>
   );

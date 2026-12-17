@@ -602,6 +602,36 @@ describe("Working shelf (beta)", () => {
       expect(resolveSidebarDropVerb("active", "working")).toBeNull();
     });
 
+    it("lists Working above Pinned without taking part in either order", () => {
+      const top: readonly SidebarListItem[] = [
+        marker("working-header"),
+        row("w1", "working"),
+        marker("pinned-header"),
+        row("p1", "pinned"),
+        marker("pinned-divider"),
+        row("a1", "active"),
+        row("a2", "active"),
+        marker("settled-header"),
+        row("s1", "settled"),
+      ];
+      expect(resolveSidebarDropTarget(top, "a1", "w1")).toBeNull();
+      expect(resolveSidebarDropTarget(top, "a1", sidebarMarkerId("working-header"))).toBeNull();
+      expect(resolveSidebarDropTarget(top, "a2", sidebarMarkerId("pinned-header"))).toMatchObject({
+        section: "pinned",
+        pinnedOrder: ["a2", "p1"],
+        activeOrder: ["a1"],
+      });
+      expect(resolveSidebarDropTarget(top, "a2", "a1")).toMatchObject({
+        section: "active",
+        pinnedOrder: ["p1"],
+        activeOrder: ["a2", "a1"],
+      });
+      expect(resolveSidebarDropTarget(top, "w1", "p1")).toMatchObject({
+        section: "pinned",
+        pinnedOrder: ["p1", "w1"],
+      });
+    });
+
     describe("thread groups", () => {
       const member = (key: string, group: string, hidden = false): SidebarListItem => ({
         kind: "thread",
